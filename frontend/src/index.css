@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #374151;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #4b5563;
+  }
+}
+
+@layer components {
+  .prose pre {
+    @apply bg-gray-900 rounded-lg p-3 overflow-x-auto text-sm my-2;
+  }
+  .prose code {
+    @apply bg-gray-800 rounded px-1.5 py-0.5 text-sm text-emerald-400;
+  }
+  .prose pre code {
+    @apply bg-transparent p-0;
+  }
+  .prose p {
+    @apply my-1.5 leading-relaxed;
+  }
+  .prose ul,
+  .prose ol {
+    @apply my-1.5 pl-5;
+  }
+  .prose li {
+    @apply my-0.5;
+  }
+}

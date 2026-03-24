@@ -1,0 +1,22 @@
+# Environment
+.env
+!**/.env.example
+.venv/
+
+# LangGraph runtime state
+.langgraph_api/
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# OS
+.DS_Store
+
+# IDE
+.cursor/
