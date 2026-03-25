@@ -1,129 +1,80 @@
-import { useState, useCallback } from "react";
-import { Client } from "@langchain/langgraph-sdk";
-import ChatWindow from "./components/ChatWindow";
-import InputBar from "./components/InputBar";
+import { useState, useCallback, useRef } from "react";
+import { TopNav } from "./components/layout/TopNav";
+import { MetricsBar } from "./components/dashboard/MetricsBar";
+import { CommandBar } from "./components/dashboard/CommandBar";
+import { TaskTable } from "./components/dashboard/TaskTable";
+import { TaskDetail } from "./components/task/TaskDetail";
+import { useTasks } from "./hooks/useTasks";
+import { useTaskStream } from "./hooks/useTaskStream";
+import type { Task } from "./types";
 
-export interface Message {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-}
-
-const client = new Client({ apiUrl: `${window.location.origin}/api` });
+type View = { kind: "dashboard" } | { kind: "detail"; task: Task };
 
 export default function App() {
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [threadId, setThreadId] = useState<string | null>(null);
-  const [isStreaming, setIsStreaming] = useState(false);
+  const { tasks, createTask, updateTask, removeTask } = useTasks();
+  const { run } = useTaskStream();
+  const [view, setView] = useState<View>({ kind: "dashboard" });
+  const pendingStreams = useRef<Set<string>>(new Set());
 
-  const sendMessage = useCallback(
-    async (content: string) => {
-      const userMessage: Message = {
-        id: crypto.randomUUID(),
-        role: "user",
-        content,
-      };
-      setMessages((prev) => [...prev, userMessage]);
-      setIsStreaming(true);
+  const runningCount = tasks.filter((t) => t.status === "running").length;
 
-      try {
-        let currentThreadId = threadId;
-        if (!currentThreadId) {
-          const thread = await client.threads.create();
-          currentThreadId = thread.thread_id;
-          setThreadId(currentThreadId);
-        }
+  const handleSubmit = useCallback(
+    async (prompt: string) => {
+      const task = await createTask(prompt);
 
-        const assistantMessage: Message = {
-          id: crypto.randomUUID(),
-          role: "assistant",
-          content: "",
-        };
-        setMessages((prev) => [...prev, assistantMessage]);
+      if (pendingStreams.current.has(task.id)) return;
+      pendingStreams.current.add(task.id);
 
-        const stream = client.runs.stream(currentThreadId, "agent", {
-          input: {
-            messages: [{ role: "user", content }],
-          },
-          streamMode: "messages-tuple",
-        });
-
-        for await (const event of stream) {
-          if (event.event !== "messages") continue;
-          if (!Array.isArray(event.data) || event.data.length < 2) continue;
-
-          const [messageData] = event.data;
-          if (messageData.type !== "AIMessageChunk") continue;
-
-          const blocks = messageData.content;
-          let textContent = "";
-
-          if (typeof blocks === "string") {
-            textContent = blocks;
-          } else if (Array.isArray(blocks)) {
-            textContent = blocks
-              .filter((b: { type: string }) => b.type === "text")
-              .map((b: { text: string }) => b.text ?? "")
-              .join("");
-          }
-
-          if (!textContent) continue;
-
-          setMessages((prev) => {
-            const updated = [...prev];
-            const last = updated[updated.length - 1];
-            if (last?.role === "assistant") {
-              updated[updated.length - 1] = {
-                ...last,
-                content: last.content + textContent,
-              };
-            }
-            return updated;
+      run(task.id, prompt, {
+        onToken: () => {},
+        onMessage: () => {},
+        onComplete: (response) => {
+          pendingStreams.current.delete(task.id);
+          updateTask(task.id, {
+            status: "complete",
+            response: response.slice(0, 500),
           });
-        }
-      } catch (err) {
-        console.error("Stream error:", err);
-        setMessages((prev) => [
-          ...prev.filter((m) => m.role !== "assistant" || m.content !== ""),
-          {
-            id: crypto.randomUUID(),
-            role: "assistant",
-            content: `Error: ${err instanceof Error ? err.message : "Something went wrong. Is the backend running?"}`,
-          },
-        ]);
-      } finally {
-        setIsStreaming(false);
-      }
+        },
+        onError: (err) => {
+          pendingStreams.current.delete(task.id);
+          updateTask(task.id, { status: "error", error: err });
+        },
+      });
     },
-    [threadId],
+    [createTask, run, updateTask],
   );
 
-  const handleNewChat = useCallback(() => {
-    setMessages([]);
-    setThreadId(null);
+  const handleSelect = useCallback((task: Task) => {
+    setView({ kind: "detail", task });
+  }, []);
+
+  const handleBack = useCallback(() => {
+    setView({ kind: "dashboard" });
   }, []);
 
   return (
-    <div className="flex flex-col h-full max-w-4xl mx-auto">
-      <header className="flex items-center justify-between px-6 py-4 border-b border-gray-800">
-        <div>
-          <h1 className="text-lg font-semibold text-gray-100">
-            Agent Runtime
-          </h1>
-          <p className="text-xs text-gray-500">
-            DeepAgents + OpenShell + OpenAI
-          </p>
-        </div>
-        <button
-          onClick={handleNewChat}
-          className="px-3 py-1.5 text-sm rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 transition-colors"
-        >
-          New chat
-        </button>
-      </header>
+    <div className="h-full flex flex-col bg-surface">
+      <TopNav runningCount={runningCount} totalCount={tasks.length} />
 
-      <ChatWindow messages={messages} isStreaming={isStreaming} />
-      <InputBar onSend={sendMessage} disabled={isStreaming} />
+      {view.kind === "dashboard" ? (
+        <main className="flex-1 overflow-y-auto">
+          <div className="max-w-5xl mx-auto px-6 py-6 space-y-6">
+            <CommandBar onSubmit={handleSubmit} />
+            <MetricsBar tasks={tasks} />
+            <TaskTable
+              tasks={tasks}
+              onSelect={handleSelect}
+              onRemove={removeTask}
+            />
+          </div>
+        </main>
+      ) : (
+        <TaskDetail
+          task={view.task}
+          onBack={handleBack}
+          onUpdate={updateTask}
+        />
+      )}
     </div>
   );
 }

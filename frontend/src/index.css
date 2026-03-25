@@ -3,27 +3,34 @@
 @tailwind utilities;
 
 @layer base {
+  .material-symbols-outlined {
+    font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 24;
+    font-size: 20px;
+  }
+
   ::-webkit-scrollbar {
-    width: 6px;
+    width: 5px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #374151;
+    background: #adb3b2;
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #4b5563;
+    background: #757c7b;
   }
 }
 
 @layer components {
   .prose pre {
-    @apply bg-gray-900 rounded-lg p-3 overflow-x-auto text-sm my-2;
+    @apply bg-surface-container rounded p-3 overflow-x-auto text-sm my-2;
+    border: 1px solid rgb(173 179 178 / 0.1);
   }
   .prose code {
-    @apply bg-gray-800 rounded px-1.5 py-0.5 text-sm text-emerald-400;
+    @apply rounded px-1.5 py-0.5 text-sm text-primary;
+    background-color: #e4e9e8;
   }
   .prose pre code {
     @apply bg-transparent p-0;
